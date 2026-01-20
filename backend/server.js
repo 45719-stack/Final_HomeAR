@@ -33,13 +33,21 @@ app.use(cors({
 }));
 
 // Helper to read users
+// In Vercel (Serverless), filesystem is read-only. We use in-memory cache for the session.
+// Note: Data WILL be lost on server restart (cold start).
+let USERS_CACHE = null;
+
 const readUsers = () => {
+    if (USERS_CACHE) return USERS_CACHE;
+
     try {
         if (!fs.existsSync(USERS_FILE)) {
-            return [];
+            USERS_CACHE = [];
+            return USERS_CACHE;
         }
         const data = fs.readFileSync(USERS_FILE, 'utf8');
-        return data ? JSON.parse(data) : [];
+        USERS_CACHE = data ? JSON.parse(data) : [];
+        return USERS_CACHE;
     } catch (err) {
         console.error("Error reading users file:", err);
         return [];
@@ -48,10 +56,15 @@ const readUsers = () => {
 
 // Helper to write users
 const writeUsers = (users) => {
+    // Update Memory
+    USERS_CACHE = users;
+
+    // Try to persist (Will fail on Vercel)
     try {
         fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
     } catch (err) {
-        console.error("Error writing users file:", err);
+        // Ignore EROFS (Read-only file system) error on Vercel
+        console.log("Warning: Could not save to disk (likely Vercel environment). Data is in-memory only.");
     }
 };
 
